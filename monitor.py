@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scoped subdomain discovery, HTTP metadata probing, and Telegram alerts."""
+"""Scoped subdomain discovery, HTTP metadata probing, and WhatsApp alerts."""
 
 from __future__ import annotations
 
@@ -115,18 +115,52 @@ def probe(hosts: list[str]) -> list[dict]:
     return records
 
 
-def send_telegram(message: str) -> None:
-    token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID")
-    if not token or not chat_id:
-        print("Telegram secrets not configured; skipping notification.")
+def send_whatsapp(message: str) -> None:
+    """Send an approved WhatsApp template notification through Meta Cloud API."""
+    token = os.getenv("WHATSAPP_ACCESS_TOKEN")
+    phone_number_id = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
+    recipient = os.getenv("WHATSAPP_TO_NUMBER")
+    template_name = os.getenv("WHATSAPP_TEMPLATE_NAME")
+    language = os.getenv("WHATSAPP_TEMPLATE_LANGUAGE", "en_US")
+    api_version = os.getenv("WHATSAPP_API_VERSION", "v26.0")
+
+    required = {
+        "WHATSAPP_ACCESS_TOKEN": token,
+        "WHATSAPP_PHONE_NUMBER_ID": phone_number_id,
+        "WHATSAPP_TO_NUMBER": recipient,
+        "WHATSAPP_TEMPLATE_NAME": template_name,
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        print("WhatsApp is not configured; missing: " + ", ".join(missing))
         return
+
+    # The template must be approved in WhatsApp Manager and include one body
+    # variable ({{1}}). The recipient must have opted in to receive alerts.
+    url = f"https://graph.facebook.com/{api_version}/{phone_number_id}/messages"
+    payload = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": recipient,
+        "type": "template",
+        "template": {
+            "name": template_name,
+            "language": {"code": language},
+            "components": [{
+                "type": "body",
+                "parameters": [{"type": "text", "text": message[:1024]}],
+            }],
+        },
+    }
     response = requests.post(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        json={"chat_id": chat_id, "text": message, "disable_web_page_preview": True},
-        timeout=20,
+        url,
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        json=payload,
+        timeout=30,
     )
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError(f"WhatsApp API error {response.status_code}: {response.text[:1500]}")
+    print("WhatsApp notification accepted by Meta Cloud API.")
 
 
 def main() -> int:
@@ -158,7 +192,7 @@ def main() -> int:
 
     if new_hosts:
         message = "SUBDOMAIN-SENTINEL: new in-scope hosts\n\n" + "\n".join(new_hosts)
-        send_telegram(message)
+        send_whatsapp(message)
     return 0
 
 
