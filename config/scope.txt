@@ -1,0 +1,9 @@
+# Authorized target scope
+# Add only domains you own or are explicitly authorized to test.
+# Subdomains of included root domains may be discovered automatically.
+
+[include]
+# example.com
+
+[exclude]
+# admin.example.com
