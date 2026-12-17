@@ -3,7 +3,7 @@
 # Subdomains of included root domains may be discovered automatically.
 
 [include]
-# example.com
+swisscom.ch
 
 [exclude]
-# admin.example.com
+scl.swisscom.ch
